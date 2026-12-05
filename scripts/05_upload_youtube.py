@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Upload rendered weekly episode to YouTube as Unlisted draft, with thumbnail and SRT captions."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+from pathlib import Path
+
+
+def parse_yt_markdown(md_path: Path) -> tuple[str, str]:
+    text = md_path.read_text(encoding="utf-8")
+    title = "神經前沿週報"
+    m_title = re.search(r"^1\.\s+(.+)$", text, re.MULTILINE)
+    if m_title:
+        title = m_title.group(1).strip()
+
+    desc = ""
+    m_desc = re.search(r"```text\s*(.*?)\s*```", text, re.DOTALL)
+    if m_desc:
+        desc = m_desc.group(1).strip()
+    return title[:100], desc[:4900]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mp4", required=True)
+    ap.add_argument("--srt", required=True)
+    ap.add_argument("--thumb", required=True)
+    ap.add_argument("--yt-doc", required=True)
+    ap.add_argument("--privacy", default="unlisted", choices=["unlisted", "private"])
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+
+    title, description = parse_yt_markdown(Path(args.yt_doc))
+    payload_meta = {
+        "snippet": {
+            "title": title,
+            "description": description,
+            "tags": ["神經科學", "神經科", "失智症", "阿茲海默症", "巴金森氏症", "腦中風", "醫學新知", "神經前沿週報"],
+            "categoryId": "28",
+            "defaultLanguage": "zh-Hant",
+            "defaultAudioLanguage": "zh-TW",
+        },
+        "status": {
+            "privacyStatus": args.privacy,
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+
+    if args.dry_run:
+        print(json.dumps({"dry_run": True, "meta": payload_meta, "mp4": args.mp4, "thumb": args.thumb}, ensure_ascii=False))
+        return 0
+
+    client_id = os.environ.get("YOUTUBE_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("YOUTUBE_CLIENT_SECRET", "").strip()
+    refresh_token = os.environ.get("YOUTUBE_REFRESH_TOKEN", "").strip()
+    if not (client_id and client_secret and refresh_token):
+        print("YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET / YOUTUBE_REFRESH_TOKEN not set; skipping upload.")
+        return 0
+
+    from google.oauth2.credentials import Credentials
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+
+    creds = Credentials(
+        token=None,
+        refresh_token=refresh_token,
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=client_id,
+        client_secret=client_secret,
+        scopes=[
+            "https://www.googleapis.com/auth/youtube.upload",
+            "https://www.googleapis.com/auth/youtube.force-ssl",
+        ],
+    )
+    yt = build("youtube", "v3", credentials=creds)
+
+    media = MediaFileUpload(args.mp4, chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4")
+    req = yt.videos().insert(part="snippet,status", body=payload_meta, media_body=media)
+    resp = None
+    while resp is None:
+        _, resp = req.next_chunk()
+
+    video_id = resp["id"]
+    if Path(args.thumb).exists():
+        yt.thumbnails().set(videoId=video_id, media_body=MediaFileUpload(args.thumb, mimetype="image/jpeg")).execute()
+
+    if Path(args.srt).exists():
+        yt.captions().insert(
+            part="snippet",
+            body={"snippet": {"videoId": video_id, "language": "zh-Hant", "name": "繁體中文", "isDraft": False}},
+            media_body=MediaFileUpload(args.srt, mimetype="application/octet-stream"),
+        ).execute()
+
+    print(json.dumps({"uploaded": True, "video_id": video_id, "url": f"https://youtu.be/{video_id}", "privacy": args.privacy}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

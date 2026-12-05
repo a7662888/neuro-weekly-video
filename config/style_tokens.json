@@ -1,0 +1,18 @@
+{
+  "bg_dark": "#0E1117",
+  "bg_panel": "#161B22",
+  "bg_navy": "#0F1B2D",
+  "gold": "#F5C518",
+  "mint": "#34D399",
+  "coral": "#F87171",
+  "text_main": "#F8FAFC",
+  "text_muted": "#94A3B8",
+  "subtitle_bg": "rgba(0, 0, 0, 0.84)",
+  "hud_chapters": [
+    { "id": "ch1", "label": "01 全球頭條" },
+    { "id": "ch2", "label": "02 台灣焦點" },
+    { "id": "ch3", "label": "03 頂刊精選" },
+    { "id": "ch4", "label": "04 臨床機制" },
+    { "id": "ch5", "label": "05 雷達訂閱" }
+  ]
+}

@@ -1,0 +1,65 @@
+name: Generate weekly neurology YouTube video
+
+on:
+  schedule:
+    # 20:00 Asia/Taipei every Saturday = 12:00 UTC Saturday
+    - cron: "0 12 * * 6"
+  workflow_dispatch:
+    inputs:
+      skip_upload:
+        description: Render episode without uploading to YouTube
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neurology-weekly-video
+  cancel-in-progress: false
+
+jobs:
+  produce-weekly-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system dependencies (FFmpeg and Noto CJK fonts)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-cjk
+
+      - name: Install Python dependencies and Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m playwright install chromium
+
+      - name: Run weekly video pipeline
+        run: |
+          EXTRA=""
+          if [ "${{ inputs.skip_upload }}" = "true" ]; then
+            EXTRA="--skip-upload"
+          fi
+          python -X utf8 scripts/run_weekly.py $EXTRA
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+
+      - name: Upload episode artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-neurology-episode
+          path: output/
+          retention-days: 14

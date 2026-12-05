@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      width: 1280px; height: 720px;
+      overflow: hidden;
+      background: #F5C518;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    .frame {
+      margin: 18px;
+      width: 1244px;
+      height: 684px;
+      border-radius: 24px;
+      background: #080A0E;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      overflow: hidden;
+      position: relative;
+    }
+    .frame.v2 { background: linear-gradient(125deg, #073D38 0%, #0E1117 70%); }
+    .frame.v3 { background: linear-gradient(135deg, #2D0F18 0%, #0E1117 70%); }
+    .left {
+      padding: 46px 32px 42px 52px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      z-index: 2;
+    }
+    .badge {
+      font-size: 30px;
+      font-weight: 900;
+      color: #FFFFFF;
+      letter-spacing: 0.03em;
+    }
+    .badge span { color: #F5C518; }
+    .main-h1 {
+      margin: 0;
+      font-size: 96px;
+      line-height: 1.08;
+      font-weight: 900;
+      color: #FFFFFF;
+      letter-spacing: -0.02em;
+      word-break: keep-all;
+    }
+    .sub-h2 {
+      margin: 16px 0 0;
+      font-size: 48px;
+      line-height: 1.18;
+      font-weight: 900;
+      color: #F5C518;
+    }
+    .pills {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      padding: 12px 22px;
+      border-radius: 10px;
+      background: #C93B2B;
+      color: #FFFFFF;
+      font-size: 32px;
+      font-weight: 900;
+    }
+    .pill.mint { background: #0B5D53; }
+    .right {
+      position: relative;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .right img.portrait {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      filter: contrast(1.1);
+    }
+    .right img.doc {
+      width: 92%;
+      height: 86%;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 4px solid #F5C518;
+      margin-bottom: 34px;
+      transform: rotate(2deg);
+    }
+  </style>
+</head>
+<body>
+  <div id="card" class="frame">
+    <div class="left">
+      <div class="badge" id="badge"></div>
+      <div>
+        <h1 class="main-h1" id="headline"></h1>
+        <h2 class="sub-h2" id="subheadline"></h2>
+      </div>
+      <div class="pills">
+        <div class="pill" id="pill1"></div>
+        <div class="pill mint" id="pill2"></div>
+      </div>
+    </div>
+    <div class="right" id="right"></div>
+  </div>
+  <script>
+    window.renderThumb = function (cfg) {
+      document.getElementById("card").className = "frame " + (cfg.variant || "");
+      document.getElementById("badge").textContent = cfg.badge;
+      document.getElementById("headline").textContent = cfg.headline;
+      document.getElementById("subheadline").textContent = cfg.subheadline;
+      document.getElementById("pill1").textContent = cfg.pill_1;
+      document.getElementById("pill2").textContent = cfg.pill_2;
+      const right = document.getElementById("right");
+      if (cfg.image_url) {
+        const cls = cfg.is_doc ? "doc" : "portrait";
+        right.innerHTML = `<img class="${cls}" src="${cfg.image_url}" alt="" />`;
+      }
+      window.__thumbReady = true;
+    };
+  </script>
+</body>
+</html>
