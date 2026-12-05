@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import subprocess
+import sys
 from google_auth_oauthlib.flow import InstalledAppFlow
 
 SCOPES = [
@@ -14,13 +15,20 @@ SCOPES = [
 
 
 def main() -> int:
+    sys.stdout.reconfigure(line_buffering=True)
     ap = argparse.ArgumentParser()
     ap.add_argument("--client-secret", required=True, help="Path to Google Desktop OAuth client_secret_*.json")
     ap.add_argument("--gh-repo", default="", help="Optional owner/repo to set GitHub Actions secrets directly without printing values")
     args = ap.parse_args()
 
     flow = InstalledAppFlow.from_client_secrets_file(args.client_secret, SCOPES)
-    creds = flow.run_local_server(port=0, access_type="offline", prompt="consent")
+    creds = flow.run_local_server(
+        port=8769,
+        open_browser=True,
+        access_type="offline",
+        prompt="consent",
+        authorization_prompt_message="OAUTH_URL: {url}",
+    )
     if args.gh_repo:
         for name, val in [
             ("YOUTUBE_CLIENT_ID", creds.client_id),
