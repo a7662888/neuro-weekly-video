@@ -167,6 +167,8 @@ def main() -> int:
     ap.add_argument("--qa-dir", required=True)
     ap.add_argument("--yt-doc", required=True)
     ap.add_argument("--long-url", default="")
+    ap.add_argument("--preview-candidates", default="")
+    ap.add_argument("--preview-rank", type=int, choices=(1, 2, 3), default=1)
     ap.add_argument("--voice-engine", default="", choices=["", "elevenlabs", "edge"])
     args = ap.parse_args()
 
@@ -188,12 +190,30 @@ def main() -> int:
         raise SystemExit("GEMINI_API_KEY is required for planning Short.")
     compact = PLAN_MOD.compact_registry_for_prompt(reg)
     user_prompt = "請根據以下本週已驗證 EVIDENCE_REGISTRY 規劃 1 支 45–54 秒 YouTube Shorts：\n\n" + json.dumps(compact, ensure_ascii=False, indent=2)
+    picked = None
+    if args.preview_candidates:
+        candidates = json.loads(Path(args.preview_candidates).read_text(encoding="utf-8"))
+        matches = [c for c in candidates if str(c.get("rank")) == str(args.preview_rank)]
+        if len(matches) != 1:
+            raise ValueError("The requested Friday Shorts candidate is missing or ambiguous")
+        picked = matches[0]
+        known = {a.get("source_id") for key in ("radar_articles", "pubmed_papers", "news_items")
+                 for a in reg.get(key, [])}
+        sid, title = picked.get("source_id"), picked.get("title")
+        if not sid or sid not in known or not isinstance(title, str) or "#Shorts" not in title:
+            raise ValueError("The selected Friday candidate has no verified source or usable title")
+        user_prompt += ("\n本次僅能依下方週五候選規劃，不得重選主題；必須原樣回填其 title 與 source_id。"
+                        "\n" + json.dumps(picked, ensure_ascii=False))
     short_plan = None
     last_err = None
     for m in ("gemini-3.8-flash", "gemini-2.5-flash"):
         try:
             raw = PLAN_MOD.call_gemini(gem_key, SHORT_SYSTEM_PROMPT, user_prompt, m)
-            short_plan = PLAN_MOD.extract_json(raw)
+            planned = PLAN_MOD.extract_json(raw)
+            if picked and (planned.get("source_id") != picked["source_id"]
+                           or planned.get("title") != picked["title"]):
+                raise ValueError("Short plan deviated from the selected Friday title or source")
+            short_plan = planned
             break
         except Exception as exc:
             last_err = exc

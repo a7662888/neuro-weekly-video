@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -26,10 +28,19 @@ def main() -> int:
     ap.add_argument("--project-dir", default="")
     ap.add_argument("--mode", default="full", choices=["full", "long_only", "shorts_only"])
     ap.add_argument("--long-url", default="")
-    ap.add_argument("--skip-upload", action="store_true")
+    ap.add_argument("--skip-upload", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--preview-dir", required=True, help="Downloaded Friday preview artifact directory")
+    ap.add_argument("--short-rank", type=int, choices=(1, 2, 3), default=1)
     ap.add_argument("--keep-audio", action="store_true")
     args = ap.parse_args()
 
+    preview = Path(args.preview_dir).resolve(strict=True)
+    for f in ("EVIDENCE_REGISTRY.json", "episode_plan.json", "narration.json", "shorts_candidates.json"):
+        if not (preview / f).is_file():
+            ap.error(f"Friday preview is incomplete: {f}")
+    candidates = json.loads((preview / "shorts_candidates.json").read_text(encoding="utf-8"))
+    if not isinstance(candidates, list) or len(candidates) != 3:
+        ap.error("Friday preview must contain exactly three candidates")
     compact_d = args.date.replace("-", "")
     proj = Path(args.project_dir) if args.project_dir else (ROOT / "output" / f"{compact_d}_神經前沿週報")
     d01 = proj / "01_查核與腳本"
@@ -47,13 +58,11 @@ def main() -> int:
     mp4 = d03 / f"神經前沿週報_{compact_d}.mp4"
     srt = d03 / f"神經前沿週報_{compact_d}.srt"
     yt_doc = d03 / "YouTube上傳資料.md"
-    long_url_file = d03 / "long_url.txt"
-
-    run_step("01_collect_sources.py", ["--date", args.date, "--out-dir", str(d01)])
+    for f in ("EVIDENCE_REGISTRY.json", "episode_plan.json", "narration.json", "shorts_candidates.json"):
+        shutil.copy2(preview / f, d01 / f)
 
     long_url = args.long_url.strip()
     if args.mode in ("full", "long_only"):
-        run_step("02_plan_episode.py", ["--registry", str(reg), "--out-dir", str(d01)])
         run_step("02b_fact_audit.py", ["--registry", str(reg), "--plan", str(plan), "--out", str(audit), "--strict"])
         run_step("03_capture_assets.py", ["--registry", str(reg), "--plan", str(plan), "--assets-dir", str(d02), "--credits-out", str(credits)])
 
@@ -72,18 +81,6 @@ def main() -> int:
         run_step("04_render_video.py", render_args)
         run_step("04b_make_thumbnails.py", ["--plan", str(plan), "--manifest", str(manifest), "--out-dir", str(d03 / "封面")])
 
-        if not args.skip_upload:
-            run_step("05_upload_youtube.py", [
-                "--mp4", str(mp4),
-                "--srt", str(srt),
-                "--thumb", str(d03 / "封面" / "thumb_1.jpg"),
-                "--yt-doc", str(yt_doc),
-                "--privacy", "unlisted",
-                "--out-url-file", str(long_url_file),
-            ])
-            if long_url_file.exists():
-                long_url = long_url_file.read_text(encoding="utf-8").strip()
-
     if args.mode in ("full", "shorts_only"):
         short_mp4 = d03 / f"神經前沿週報_Shorts_{compact_d}.mp4"
         short_srt = d03 / f"神經前沿週報_Shorts_{compact_d}.srt"
@@ -91,6 +88,8 @@ def main() -> int:
 
         short_args = [
             "--registry", str(reg),
+            "--preview-candidates", str(d01 / "shorts_candidates.json"),
+            "--preview-rank", str(args.short_rank),
             "--assets-dir", str(d02),
             "--out-mp4", str(short_mp4),
             "--out-srt", str(short_srt),
@@ -105,16 +104,7 @@ def main() -> int:
             short_args.extend(["--long-url", long_url])
         run_step("04c_build_short.py", short_args)
 
-        if not args.skip_upload:
-            run_step("05_upload_youtube.py", [
-                "--mp4", str(short_mp4),
-                "--srt", str(short_srt),
-                "--yt-doc", str(short_yt_doc),
-                "--privacy", "unlisted",
-                "--is-short",
-            ])
-
-    print(f"\n=== Pipeline complete ({args.mode}): {proj} ===")
+    print(f"\n=== Private review draft rendered (no upload) ({args.mode}): {proj} ===")
     return 0
 
 

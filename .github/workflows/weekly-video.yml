@@ -1,84 +1,103 @@
-name: Generate weekly neurology YouTube video
+name: Render weekly neurology review drafts
 
 on:
   schedule:
-    # 20:00 Asia/Taipei every Saturday = 12:00 UTC Saturday
-    - cron: "0 12 * * 6"
+    - cron: "0 12 * * 6" # Saturday 20:00 Asia/Taipei
   workflow_dispatch:
     inputs:
       mode:
-        description: Pipeline mode (full, long_only, shorts_only)
-        required: false
+        description: Drafts to render
         default: full
         type: choice
-        options:
-          - full
-          - long_only
-          - shorts_only
-      skip_upload:
-        description: Render episode without uploading to YouTube
-        required: false
-        default: false
-        type: boolean
-      long_video_url:
-        description: Existing long video URL for shorts_only mode
-        required: false
-        default: ""
-        type: string
+        options: [full, long_only, shorts_only]
+      short_rank:
+        description: Candidate number from the Friday preview
+        default: "1"
+        type: choice
+        options: ["1", "2", "3"]
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: neurology-weekly-video
   cancel-in-progress: false
 
 jobs:
-  produce-weekly-video:
+  review-storage:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Require a private review destination
+        id: check
+        env:
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+          REVIEW_RECIPIENT: ${{ vars.VIDEO_REVIEW_AGE_RECIPIENT }}
+        run: |
+          if [[ "$REPO_PRIVATE" == "true" || "$REVIEW_RECIPIENT" == age1* ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Draft rendering paused: no private review destination is configured. No files were shared or uploaded to YouTube." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  render-weekly-drafts:
+    needs: review-storage
+    if: needs.review-storage.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Install system dependencies (FFmpeg and Noto CJK fonts)
+      - name: Retrieve this week's scheduled Friday preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --workflow weekly-plan-preview.yml --branch main --event schedule --status success \
+            --limit 20 --json databaseId,createdAt > "$RUNNER_TEMP/friday-runs.json"
+          preview_run="$(python -X utf8 scripts/select_friday_preview.py "$RUNNER_TEMP/friday-runs.json")"
+          gh run download "$preview_run" --name weekly-planning-preview --dir "$RUNNER_TEMP/friday-preview"
+      - name: Install render dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-cjk
-
-      - name: Install Python dependencies and Chromium
-        run: |
+          sudo apt-get install -y ffmpeg fonts-noto-cjk age
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           python -m playwright install chromium
-
-      - name: Run weekly video pipeline
-        run: |
-          MODE="${{ inputs.mode || 'full' }}"
-          EXTRA=""
-          if [ "${{ inputs.skip_upload }}" = "true" ]; then
-            EXTRA="$EXTRA --skip-upload"
-          fi
-          if [ -n "${{ inputs.long_video_url }}" ]; then
-            EXTRA="$EXTRA --long-url ${{ inputs.long_video_url }}"
-          fi
-          python -X utf8 scripts/run_weekly.py --mode "$MODE" $EXTRA
+      - name: Render review drafts only (no YouTube credentials)
         env:
+          MODE: ${{ inputs.mode || 'full' }}
+          SHORT_RANK: ${{ inputs.short_rank || '1' }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-
-      - name: Upload episode artifacts
+        run: |
+          python -X utf8 scripts/run_weekly.py --mode "$MODE" --short-rank "$SHORT_RANK" \
+            --preview-dir "$RUNNER_TEMP/friday-preview" --project-dir output/review-draft
+      - name: Encrypt review draft for a public repository
+        if: github.event.repository.private != true
+        env:
+          REVIEW_RECIPIENT: ${{ vars.VIDEO_REVIEW_AGE_RECIPIENT }}
+        run: |
+          set -o pipefail
+          tar -C output/review-draft -cf - 03_成片 | age --encrypt --recipient "$REVIEW_RECIPIENT" --output "$RUNNER_TEMP/weekly-review.tar.age"
+      - name: Store encrypted review draft
+        if: github.event.repository.private != true
         uses: actions/upload-artifact@v4
         with:
-          name: weekly-neurology-episode
-          path: output/
+          name: weekly-encrypted-review
+          path: ${{ runner.temp }}/weekly-review.tar.age
+          if-no-files-found: error
+          retention-days: 14
+      - name: Store draft in private repository only
+        if: github.event.repository.private == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-private-review
+          path: output/review-draft/03_成片/
+          if-no-files-found: error
           retention-days: 14

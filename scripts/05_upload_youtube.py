@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -24,6 +26,22 @@ def parse_yt_markdown(md_path: Path) -> tuple[str, str]:
     return title[:100], desc[:4900]
 
 
+def approval_digest(args) -> str:
+    """Bind approval to the exact media, captions, text, thumbnail and settings."""
+    fields = {
+        "schema": 1, "privacy": args.privacy, "short": args.is_short,
+        "containsSyntheticMedia": True,
+    }
+    for key, path in (("video", args.mp4), ("captions", args.srt),
+                      ("text", args.yt_doc), ("thumbnail", args.thumb)):
+        if path:
+            with Path(path).open("rb") as f:
+                fields[key] = hashlib.file_digest(f, "sha256").hexdigest()
+        else:
+            fields[key] = None
+    return hashlib.sha256(json.dumps(fields, sort_keys=True).encode("utf-8")).hexdigest()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mp4", required=True)
@@ -34,9 +52,15 @@ def main() -> int:
     ap.add_argument("--is-short", action="store_true")
     ap.add_argument("--synthetic", action="store_true")
     ap.add_argument("--out-url-file", default="")
-    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--dry-run", action="store_true", help="Print metadata and the version to review without uploading")
+    ap.add_argument("--approved-sha256", default="", help="Exact digest recorded after approval of this version")
     args = ap.parse_args()
 
+    if not args.dry_run and not args.approved_sha256:
+        ap.error("No approval provided; do not upload (including Unlisted).")
+    digest = approval_digest(args)
+    if not args.dry_run and not hmac.compare_digest(args.approved_sha256.lower(), digest):
+        ap.error("Approval digest does not match these exact files and settings; do not upload.")
     title, description = parse_yt_markdown(Path(args.yt_doc))
     tags = ["神經科學", "神經科", "失智症", "阿茲海默症", "巴金森氏症", "腦中風", "醫學新知", "神經前沿週報"]
     if args.is_short:
@@ -56,12 +80,12 @@ def main() -> int:
         "status": {
             "privacyStatus": args.privacy,
             "selfDeclaredMadeForKids": False,
-            **({"containsSyntheticMedia": True} if args.synthetic else {}),
+            "containsSyntheticMedia": True,
         },
     }
 
     if args.dry_run:
-        print(json.dumps({"dry_run": True, "meta": payload_meta, "mp4": args.mp4, "thumb": args.thumb}, ensure_ascii=False))
+        print(json.dumps({"dry_run": True, "approval_sha256": digest, "meta": payload_meta, "mp4": args.mp4, "thumb": args.thumb}, ensure_ascii=False))
         return 0
 
     def _get_env(name: str) -> str:
