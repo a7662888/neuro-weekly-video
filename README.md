@@ -29,3 +29,9 @@ python scripts/05_upload_youtube.py --mp4 <成片.mp4> --srt <字幕.srt> --yt-d
 ```
 
 Shorts 不使用封面參數，改加 `--is-short`。
+
+### Windows 內建加密審閱（不需安裝 age）
+
+公開 repo 可使用 `.github/video-review-recipient.cer.b64`，內含 **Windows 公開憑證的 Base64 DER**，不可放 PFX、私鑰或憑證庫匯出檔。若要讓另一台電腦可解密，需事先另行安排憑證；本機不可匯出的私鑰不會隨公開憑證移轉。未上架公鑰或公開憑證前不算圖、不分享成片。
+
+在 GitHub Actions 的當期 run 下載 `weekly-windows-encrypted-review` 並解壓外層 ZIP。以當期 run summary 所列的 SHA256 先核對，再由保有私鑰的同一個 Windows 帳號解密。若工作環境限制 PowerShell 腳本檔，請依原有政策處理，不要更改執行原則。

@@ -29,14 +29,19 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.check.outputs.ready }}
+      cms: ${{ steps.check.outputs.cms }}
     steps:
+      - uses: actions/checkout@v4
       - name: Require a private review destination
         id: check
         env:
           REPO_PRIVATE: ${{ github.event.repository.private }}
           REVIEW_RECIPIENT: ${{ vars.VIDEO_REVIEW_AGE_RECIPIENT }}
         run: |
-          if [[ "$REPO_PRIVATE" == "true" || "$REVIEW_RECIPIENT" == age1* ]]; then
+          if [[ "$REPO_PRIVATE" != "true" && -s .github/video-review-recipient.cer.b64 ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "cms=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$REPO_PRIVATE" == "true" || "$REVIEW_RECIPIENT" == age1* ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
@@ -78,19 +83,33 @@ jobs:
         run: |
           python -X utf8 scripts/run_weekly.py --mode "$MODE" --short-rank "$SHORT_RANK" \
             --preview-dir "$RUNNER_TEMP/friday-preview" --project-dir output/review-draft
-      - name: Encrypt review draft for a public repository
-        if: github.event.repository.private != true
+      - name: Encrypt review draft with age
+        if: github.event.repository.private != true && needs.review-storage.outputs.cms != 'true'
         env:
           REVIEW_RECIPIENT: ${{ vars.VIDEO_REVIEW_AGE_RECIPIENT }}
         run: |
           set -o pipefail
           tar -C output/review-draft -cf - 03_成片 | age --encrypt --recipient "$REVIEW_RECIPIENT" --output "$RUNNER_TEMP/weekly-review.tar.age"
-      - name: Store encrypted review draft
-        if: github.event.repository.private != true
+      - name: Store age-encrypted review draft
+        if: github.event.repository.private != true && needs.review-storage.outputs.cms != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: weekly-encrypted-review
           path: ${{ runner.temp }}/weekly-review.tar.age
+          if-no-files-found: error
+          retention-days: 14
+      - name: Encrypt review draft with the Windows public certificate
+        if: github.event.repository.private != true && needs.review-storage.outputs.cms == 'true'
+        run: |
+          out="$RUNNER_TEMP/weekly-review.tar.p7m"
+          bash scripts/encrypt_review_cms.sh .github/video-review-recipient.cer.b64 output/review-draft "$out"
+          echo "Windows CMS ciphertext SHA256: $(sha256sum "$out" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Store Windows-encrypted review draft
+        if: github.event.repository.private != true && needs.review-storage.outputs.cms == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-windows-encrypted-review
+          path: ${{ runner.temp }}/weekly-review.tar.p7m
           if-no-files-found: error
           retention-days: 14
       - name: Store draft in private repository only
