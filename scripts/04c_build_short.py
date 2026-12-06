@@ -41,7 +41,7 @@ ASSET_MOD = load_mod("asset_mod", ROOT / "scripts" / "03_capture_assets.py")
 RENDER_MOD = load_mod("render_mod", ROOT / "scripts" / "04_render_video.py")
 
 SHORT_SYSTEM_PROMPT = """你是神經科學教授頻道《神經前沿週報》的短影音主編。
-請從提供的 EVIDENCE_REGISTRY 中，挑選本週**最具臨床衝擊力或台灣切身相關的單一焦點**（1 則核心研究或政策新聞），撰寫一支 **45–54 秒（嚴格限制總字數 185–225 繁體中文字）** 的 YouTube Shorts 腳本與 4 場景分鏡 JSON。
+請從提供的 EVIDENCE_REGISTRY 中，挑選本週**近 30 天內最新高影響力研究、當週全球或台灣神經新聞熱度、且具備反常識／高轉傳爆款潛力的單一焦點**（嚴禁挑選數年前的老舊教科書衛教舊題；視覺必須採電影級寫實人物情境或發光微觀神經視覺，嚴禁非真人卡通繪本與 AI 假醫師），撰寫一支 **45–54 秒（嚴格限制總字數 185–225 繁體中文字）** 的 YouTube Shorts 腳本與 4 場景分鏡 JSON。
 
 【鐵律】
 1. 只能使用 EVIDENCE_REGISTRY 內真實存在的數字、PMID、機構與新聞事實，嚴禁捏造。

@@ -32,6 +32,7 @@ def main() -> int:
     ap.add_argument("--yt-doc", required=True)
     ap.add_argument("--privacy", default="unlisted", choices=["unlisted", "private"])
     ap.add_argument("--is-short", action="store_true")
+    ap.add_argument("--synthetic", action="store_true")
     ap.add_argument("--out-url-file", default="")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -55,6 +56,7 @@ def main() -> int:
         "status": {
             "privacyStatus": args.privacy,
             "selfDeclaredMadeForKids": False,
+            **({"containsSyntheticMedia": True} if args.synthetic else {}),
         },
     }
 
@@ -62,9 +64,21 @@ def main() -> int:
         print(json.dumps({"dry_run": True, "meta": payload_meta, "mp4": args.mp4, "thumb": args.thumb}, ensure_ascii=False))
         return 0
 
-    client_id = os.environ.get("YOUTUBE_CLIENT_ID", "").strip()
-    client_secret = os.environ.get("YOUTUBE_CLIENT_SECRET", "").strip()
-    refresh_token = os.environ.get("YOUTUBE_REFRESH_TOKEN", "").strip()
+    def _get_env(name: str) -> str:
+        v = os.environ.get(name, "").strip()
+        if v:
+            return v
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as reg:
+                val, _ = winreg.QueryValueEx(reg, name)
+                return str(val).strip()
+        except Exception:
+            return ""
+
+    client_id = _get_env("YOUTUBE_CLIENT_ID")
+    client_secret = _get_env("YOUTUBE_CLIENT_SECRET")
+    refresh_token = _get_env("YOUTUBE_REFRESH_TOKEN")
     if not (client_id and client_secret and refresh_token):
         print("YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET / YOUTUBE_REFRESH_TOKEN not set; skipping upload.")
         return 0
