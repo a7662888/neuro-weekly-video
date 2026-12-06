@@ -65,7 +65,7 @@ def generate_shorts_candidates(reg: dict) -> list[dict]:
     anthropic_key = PLAN_MOD.get_env_or_win_user("ANTHROPIC_API_KEY")
     raw = ""
     if gemini_key:
-        for model in ("gemini-2.5-flash", "gemini-2.5-pro"):
+        for model in ("gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro"):
             try:
                 raw = PLAN_MOD.call_gemini(gemini_key, SHORTS_PREVIEW_PROMPT, user_prompt, model)
                 break
