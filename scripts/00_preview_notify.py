@@ -178,8 +178,9 @@ def main() -> int:
     reg_path = out_dir / "EVIDENCE_REGISTRY.json"
     plan_path = out_dir / "episode_plan.json"
 
-    run_step("01_collect_sources.py", ["--out", str(reg_path)])
-    run_step("02_plan_episode.py", ["--registry", str(reg_path), "--out", str(plan_path)])
+    now_tpe = datetime.now(TPE)
+    run_step("01_collect_sources.py", ["--date", now_tpe.date().isoformat(), "--out-dir", str(out_dir)])
+    run_step("02_plan_episode.py", ["--registry", str(reg_path), "--out-dir", str(out_dir)])
 
     reg = json.loads(reg_path.read_text(encoding="utf-8"))
     ep_plan = json.loads(plan_path.read_text(encoding="utf-8"))
