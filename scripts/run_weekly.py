@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Orchestrate the full weekly neuroscience broadcast video pipeline."""
+"""Orchestrate the full weekly neuroscience broadcast video + Shorts pipeline."""
 
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", default=datetime.now(TAIPEI).date().isoformat())
     ap.add_argument("--project-dir", default="")
+    ap.add_argument("--mode", default="full", choices=["full", "long_only", "shorts_only"])
+    ap.add_argument("--long-url", default="")
     ap.add_argument("--skip-upload", action="store_true")
     ap.add_argument("--keep-audio", action="store_true")
     args = ap.parse_args()
@@ -45,37 +47,74 @@ def main() -> int:
     mp4 = d03 / f"神經前沿週報_{compact_d}.mp4"
     srt = d03 / f"神經前沿週報_{compact_d}.srt"
     yt_doc = d03 / "YouTube上傳資料.md"
+    long_url_file = d03 / "long_url.txt"
 
     run_step("01_collect_sources.py", ["--date", args.date, "--out-dir", str(d01)])
-    run_step("02_plan_episode.py", ["--registry", str(reg), "--out-dir", str(d01)])
-    run_step("02b_fact_audit.py", ["--registry", str(reg), "--plan", str(plan), "--out", str(audit), "--strict"])
-    run_step("03_capture_assets.py", ["--registry", str(reg), "--plan", str(plan), "--assets-dir", str(d02), "--credits-out", str(credits)])
 
-    render_args = [
-        "--plan", str(plan),
-        "--registry", str(reg),
-        "--manifest", str(manifest),
-        "--assets-dir", str(d02),
-        "--out-mp4", str(mp4),
-        "--out-srt", str(srt),
-        "--qa-dir", str(d04),
-        "--yt-doc", str(yt_doc),
-    ]
-    if args.keep_audio:
-        render_args.append("--keep-audio")
-    run_step("04_render_video.py", render_args)
-    run_step("04b_make_thumbnails.py", ["--plan", str(plan), "--manifest", str(manifest), "--out-dir", str(d03 / "封面")])
+    long_url = args.long_url.strip()
+    if args.mode in ("full", "long_only"):
+        run_step("02_plan_episode.py", ["--registry", str(reg), "--out-dir", str(d01)])
+        run_step("02b_fact_audit.py", ["--registry", str(reg), "--plan", str(plan), "--out", str(audit), "--strict"])
+        run_step("03_capture_assets.py", ["--registry", str(reg), "--plan", str(plan), "--assets-dir", str(d02), "--credits-out", str(credits)])
 
-    if not args.skip_upload:
-        run_step("05_upload_youtube.py", [
-            "--mp4", str(mp4),
-            "--srt", str(srt),
-            "--thumb", str(d03 / "封面" / "thumb_1.jpg"),
+        render_args = [
+            "--plan", str(plan),
+            "--registry", str(reg),
+            "--manifest", str(manifest),
+            "--assets-dir", str(d02),
+            "--out-mp4", str(mp4),
+            "--out-srt", str(srt),
+            "--qa-dir", str(d04),
             "--yt-doc", str(yt_doc),
-            "--privacy", "unlisted",
-        ])
+        ]
+        if args.keep_audio:
+            render_args.append("--keep-audio")
+        run_step("04_render_video.py", render_args)
+        run_step("04b_make_thumbnails.py", ["--plan", str(plan), "--manifest", str(manifest), "--out-dir", str(d03 / "封面")])
 
-    print(f"\n=== Pipeline complete: {proj} ===")
+        if not args.skip_upload:
+            run_step("05_upload_youtube.py", [
+                "--mp4", str(mp4),
+                "--srt", str(srt),
+                "--thumb", str(d03 / "封面" / "thumb_1.jpg"),
+                "--yt-doc", str(yt_doc),
+                "--privacy", "unlisted",
+                "--out-url-file", str(long_url_file),
+            ])
+            if long_url_file.exists():
+                long_url = long_url_file.read_text(encoding="utf-8").strip()
+
+    if args.mode in ("full", "shorts_only"):
+        short_mp4 = d03 / f"神經前沿週報_Shorts_{compact_d}.mp4"
+        short_srt = d03 / f"神經前沿週報_Shorts_{compact_d}.srt"
+        short_yt_doc = d03 / "YouTube_Shorts上傳資料.md"
+
+        short_args = [
+            "--registry", str(reg),
+            "--assets-dir", str(d02),
+            "--out-mp4", str(short_mp4),
+            "--out-srt", str(short_srt),
+            "--qa-dir", str(d04),
+            "--yt-doc", str(short_yt_doc),
+        ]
+        if plan.exists():
+            short_args.extend(["--plan", str(plan)])
+        if manifest.exists():
+            short_args.extend(["--manifest", str(manifest)])
+        if long_url:
+            short_args.extend(["--long-url", long_url])
+        run_step("04c_build_short.py", short_args)
+
+        if not args.skip_upload:
+            run_step("05_upload_youtube.py", [
+                "--mp4", str(short_mp4),
+                "--srt", str(short_srt),
+                "--yt-doc", str(short_yt_doc),
+                "--privacy", "unlisted",
+                "--is-short",
+            ])
+
+    print(f"\n=== Pipeline complete ({args.mode}): {proj} ===")
     return 0
 
 

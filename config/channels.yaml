@@ -93,3 +93,13 @@ youtube:
   default_privacy: "unlisted"
   category_id: "28"
   language: "zh-Hant"
+
+shorts:
+  enabled: true
+  voice_engine: "elevenlabs"
+  elevenlabs_voice_id: "xrFYwgG0N6iEySwJBwUL"
+  elevenlabs_voice_name: "大豪2"
+  elevenlabs_model: "eleven_v3"
+  speed: 1.1
+  min_quota_buffer: 500
+  max_duration_sec: 57.0

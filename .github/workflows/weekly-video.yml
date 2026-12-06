@@ -6,11 +6,25 @@ on:
     - cron: "0 12 * * 6"
   workflow_dispatch:
     inputs:
+      mode:
+        description: Pipeline mode (full, long_only, shorts_only)
+        required: false
+        default: full
+        type: choice
+        options:
+          - full
+          - long_only
+          - shorts_only
       skip_upload:
         description: Render episode without uploading to YouTube
         required: false
         default: false
         type: boolean
+      long_video_url:
+        description: Existing long video URL for shorts_only mode
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -45,14 +59,19 @@ jobs:
 
       - name: Run weekly video pipeline
         run: |
+          MODE="${{ inputs.mode || 'full' }}"
           EXTRA=""
           if [ "${{ inputs.skip_upload }}" = "true" ]; then
-            EXTRA="--skip-upload"
+            EXTRA="$EXTRA --skip-upload"
           fi
-          python -X utf8 scripts/run_weekly.py $EXTRA
+          if [ -n "${{ inputs.long_video_url }}" ]; then
+            EXTRA="$EXTRA --long-url ${{ inputs.long_video_url }}"
+          fi
+          python -X utf8 scripts/run_weekly.py --mode "$MODE" $EXTRA
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}

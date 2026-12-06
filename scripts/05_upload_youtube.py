@@ -28,18 +28,26 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mp4", required=True)
     ap.add_argument("--srt", required=True)
-    ap.add_argument("--thumb", required=True)
+    ap.add_argument("--thumb", default="")
     ap.add_argument("--yt-doc", required=True)
     ap.add_argument("--privacy", default="unlisted", choices=["unlisted", "private"])
+    ap.add_argument("--is-short", action="store_true")
+    ap.add_argument("--out-url-file", default="")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
     title, description = parse_yt_markdown(Path(args.yt_doc))
+    tags = ["神經科學", "神經科", "失智症", "阿茲海默症", "巴金森氏症", "腦中風", "醫學新知", "神經前沿週報"]
+    if args.is_short:
+        tags = ["Shorts", *tags]
+        if "#shorts" not in title.lower():
+            title = f"{title[:90]} #Shorts"
+
     payload_meta = {
         "snippet": {
             "title": title,
             "description": description,
-            "tags": ["神經科學", "神經科", "失智症", "阿茲海默症", "巴金森氏症", "腦中風", "醫學新知", "神經前沿週報"],
+            "tags": tags,
             "categoryId": "28",
             "defaultLanguage": "zh-Hant",
             "defaultAudioLanguage": "zh-TW",
@@ -85,7 +93,7 @@ def main() -> int:
         _, resp = req.next_chunk()
 
     video_id = resp["id"]
-    if Path(args.thumb).exists():
+    if args.thumb and not args.is_short and Path(args.thumb).exists():
         yt.thumbnails().set(videoId=video_id, media_body=MediaFileUpload(args.thumb, mimetype="image/jpeg")).execute()
 
     if Path(args.srt).exists():
@@ -95,7 +103,11 @@ def main() -> int:
             media_body=MediaFileUpload(args.srt, mimetype="application/octet-stream"),
         ).execute()
 
-    print(json.dumps({"uploaded": True, "video_id": video_id, "url": f"https://youtu.be/{video_id}", "privacy": args.privacy}))
+    out_url = f"https://youtube.com/shorts/{video_id}" if args.is_short else f"https://youtu.be/{video_id}"
+    if args.out_url_file:
+        Path(args.out_url_file).write_text(out_url, encoding="utf-8")
+
+    print(json.dumps({"uploaded": True, "is_short": args.is_short, "video_id": video_id, "url": out_url, "privacy": args.privacy}))
     return 0
 
 
