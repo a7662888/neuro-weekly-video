@@ -1,0 +1,53 @@
+name: NF 03 Dahao2 private voice review
+on:
+  push:
+    branches: [main]
+    paths: ['nf-review/NF-20261212-03/voice-review-v3-start.json']
+permissions:
+  contents: read
+concurrency:
+  group: nf-20261212-03-voice-review
+  cancel-in-progress: false
+jobs:
+  voice-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg openssl
+      - name: Read exact approved narration from encrypted inputs
+        env:
+          INPUT_KEY: ${{ secrets.NF_20261212_03_ASSET_KEY }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/nf-voice"
+          mkdir -p "$d/input"
+          cat nf-review/NF-20261212-03/input-*.b64 | base64 -d > "$d/input.enc"
+          echo 'df456aa1349aebd88edb5c29d9f7903250ad5748617f6cfcdfb96259ce3461e6  '"$d/input.enc" | sha256sum -c -
+          test -n "$INPUT_KEY"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$d/input.enc" -out "$d/input.tar" -pass env:INPUT_KEY
+          tar -xf "$d/input.tar" -C "$d/input" manifest.json
+      - name: Generate exact separate Eleven v3 sentences and verified listening preview
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: python scripts/nf_dahao2_voice_review.py
+      - name: Encrypt audio only for the private reviewing computer
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/nf-voice"
+          tar -C "$d/review" -cf "$d/review.tar" .
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$d/review.tar" -out "$d/voice-review.p7m" nf-review/NF-20261212-03/review-cert.pem
+          echo "Encrypted preview SHA256: $(sha256sum "$d/voice-review.p7m" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep only encrypted listening preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: NF-20261212-03-Dahao2-voice-review
+          path: ${{ runner.temp }}/nf-voice/voice-review.p7m
+          if-no-files-found: error
+          retention-days: 14
