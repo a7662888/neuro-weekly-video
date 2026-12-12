@@ -1,0 +1,7 @@
+{
+  "batch": "NF-20261212-03",
+  "voice_review_only": true,
+  "model": "eleven_v3",
+  "user_authorized": true,
+  "youtube_upload": false
+}
