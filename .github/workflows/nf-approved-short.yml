@@ -1,0 +1,67 @@
+name: NF approved Short 03 private review
+on:
+  push:
+    branches: [main]
+    paths: ['nf-review/NF-20261212-03/start.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: nf-20261212-03
+  cancel-in-progress: false
+jobs:
+  private-render:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install render dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-cjk openssl
+          python -m pip install 'Pillow>=11,<14' 'google-auth>=2.35,<3' requests
+      - name: Decode encrypted approved inputs
+        env:
+          INPUT_KEY: ${{ secrets.NF_20261212_03_ASSET_KEY }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/nf-build"
+          mkdir -p "$d/input"
+          cat nf-review/NF-20261212-03/input-*.b64 | base64 -d > "$d/input.enc"
+          echo 'df456aa1349aebd88edb5c29d9f7903250ad5748617f6cfcdfb96259ce3461e6  '"$d/input.enc" | sha256sum -c -
+          test -n "$INPUT_KEY"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$d/input.enc" -out "$d/input.tar" -pass env:INPUT_KEY
+          tar -xf "$d/input.tar" -C "$d/input"
+      - name: Authenticate dedicated Google Mandarin synthesis
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ai-agent-workspace-2026
+          workload_identity_provider: projects/459810761385/locations/global/workloadIdentityPools/neurofrontier-film/providers/github-film
+          service_account: neurofrontier-tts@ai-agent-workspace-2026.iam.gserviceaccount.com
+      - name: Render exact approved script and check voice and video
+        run: python scripts/nf_approved_short03.py
+      - name: Encrypt review package for authorized phone review and Windows fallback
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/nf-build"
+          tar -C "$d/review" -cf "$d/review.tar" .
+          if test -s .github/video-review-recipient.cer.b64; then
+            base64 -d .github/video-review-recipient.cer.b64 > "$d/windows.der"
+            openssl x509 -inform DER -in "$d/windows.der" -out "$d/windows.pem"
+            openssl cms -encrypt -binary -aes256 -outform DER -in "$d/review.tar" -out "$d/review.p7m" nf-review/NF-20261212-03/review-cert.pem "$d/windows.pem"
+          else
+            openssl cms -encrypt -binary -aes256 -outform DER -in "$d/review.tar" -out "$d/review.p7m" nf-review/NF-20261212-03/review-cert.pem
+          fi
+          echo "Encrypted review SHA256: $(sha256sum "$d/review.p7m" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain only encrypted review
+        uses: actions/upload-artifact@v4
+        with:
+          name: NF-20261212-03-encrypted-review
+          path: ${{ runner.temp }}/nf-build/review.p7m
+          if-no-files-found: error
+          retention-days: 14
