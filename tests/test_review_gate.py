@@ -57,6 +57,15 @@ class ApprovalGateTest(unittest.TestCase):
         self.assertEqual(preview_select.select([latest, delayed], now), 4)
         with self.assertRaises(ValueError):
             preview_select.select([older, early], now)
+        # GitHub schedule delayed ~17 hours: preview starts Saturday 12:54
+        # Taipei and the render runs Sunday 12:05 Taipei.
+        very_delayed = {"createdAt": "2026-12-12T04:54:00Z", "databaseId": 5}
+        sunday = datetime.fromisoformat("2026-12-13T12:05:00+08:00")
+        self.assertEqual(preview_select.select([older, very_delayed], sunday), 5)
+        # A preview older than 72 hours is stale and must not be reused.
+        wednesday = datetime.fromisoformat("2026-12-16T13:00:00+08:00")
+        with self.assertRaises(ValueError):
+            preview_select.select([very_delayed], wednesday)
 
     def test_saturday_never_has_youtube_credentials(self):
         workflow = (ROOT / ".github/workflows/weekly-video.yml").read_text(encoding="utf-8")
