@@ -177,7 +177,7 @@ def main() -> int:
     pron = json.loads(PRON_PATH.read_text(encoding="utf-8"))
     reg = json.loads(Path(args.registry).read_text(encoding="utf-8"))
 
-    assets_dir = Path(args.assets_dir)
+    assets_dir = Path(args.assets_dir).resolve()
     assets_dir.mkdir(parents=True, exist_ok=True)
     short_dir = assets_dir / "short_stage"
     audio_dir = assets_dir / "short_audio"
@@ -340,10 +340,14 @@ def main() -> int:
         "total_dur": total_dur,
         "scenes": timeline_scenes,
         "subtitles": subtitles,
-        "qr_local": qr_path.as_uri(),
+        "qr_local": qr_path.resolve().as_uri() if qr_path.exists() else "",
         "asset": {
             "box": chosen_asset.get("box"),
-            "url_local": Path(chosen_asset["path"]).as_uri() if chosen_asset.get("path") else "",
+            "url_local": (
+                Path(chosen_asset["path"]).resolve().as_uri()
+                if chosen_asset.get("path") and Path(chosen_asset["path"]).resolve().exists()
+                else ""
+            ),
         },
     }
     (short_dir / "short_bundle.js").write_text("window.SHORT_BUNDLE = " + json.dumps(bundle, ensure_ascii=False) + ";\n", encoding="utf-8")
@@ -374,7 +378,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1080, "height": 1920})
-        page.goto((short_dir / "short.html").as_uri())
+        page.goto((short_dir / "short.html").resolve().as_uri())
         page.wait_for_function("window.__ready === true", timeout=20000)
         for idx, (st, dur) in enumerate(segments):
             page.evaluate("t => window.__seek(t)", st)

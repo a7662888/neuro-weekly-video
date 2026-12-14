@@ -22,7 +22,7 @@ def main() -> int:
 
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
-    out_dir = Path(args.out_dir)
+    out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     thumb = plan.get("thumbnail", {})
@@ -30,11 +30,13 @@ def main() -> int:
     img_url = ""
     is_doc = False
     if portrait.get("path"):
-        img_url = Path(portrait["path"]).as_uri()
+        _p = Path(portrait["path"]).resolve()
+        img_url = _p.as_uri() if _p.exists() else ""
     else:
         for sc_asset in manifest.get("scenes", {}).values():
             if sc_asset.get("path"):
-                img_url = Path(sc_asset["path"]).as_uri()
+                _p = Path(sc_asset["path"]).resolve()
+                img_url = _p.as_uri() if _p.exists() else ""
                 is_doc = True
                 break
 
@@ -49,7 +51,7 @@ def main() -> int:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1280, "height": 720}, device_scale_factor=2)
         for name, cls in variants:
-            page.goto(THUMB_TPL.as_uri())
+            page.goto(THUMB_TPL.resolve().as_uri())
             cfg = {
                 "variant": cls,
                 "badge": thumb.get("badge", f"神經前沿週報｜{plan.get('episode_date', '')}"),

@@ -273,7 +273,7 @@ def main() -> int:
 
     reg = json.loads(Path(args.registry).read_text(encoding="utf-8"))
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
-    assets_dir = Path(args.assets_dir)
+    assets_dir = Path(args.assets_dir).resolve()
     for sub in ("portraits", "web", "paper", "pdfs"):
         (assets_dir / sub).mkdir(parents=True, exist_ok=True)
 
@@ -332,7 +332,7 @@ def main() -> int:
 
         radar_img = assets_dir / "web" / "radar_home.png"
         local_radar = Path(r"D:\secondbrain\Codex\neurology-literature-alert\index.html")
-        radar_target = local_radar.as_uri() if local_radar.exists() else reg["radar_url"]
+        radar_target = local_radar.resolve().as_uri() if local_radar.exists() else reg["radar_url"]
         r_res = capture_webpage(page, radar_target, radar_img, "訂閱神經前沿電子報")
         manifest["radar_site"] = r_res["path"]
         credits.append(f"- `神經前沿每日文獻雷達`：{reg['radar_url']}")

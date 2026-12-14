@@ -23,6 +23,18 @@ STYLE_PATH = ROOT / "config" / "style_tokens.json"
 TPL_DIR = ROOT / "templates"
 
 
+def file_uri(value: str | Path | None) -> str:
+    """Absolute file URI for a possibly-relative manifest path.
+
+    Returns "" for empty/missing media so the stage degrades gracefully
+    instead of raising ValueError on a relative path.
+    """
+    if not value:
+        return ""
+    p = Path(value).resolve()
+    return p.as_uri() if p.exists() else ""
+
+
 def find_edge_tts_cmd() -> list[str]:
     try:
         import edge_tts  # noqa: F401
@@ -176,7 +188,7 @@ def main() -> int:
     pron = json.loads(PRON_PATH.read_text(encoding="utf-8"))
     style = json.loads(STYLE_PATH.read_text(encoding="utf-8"))
 
-    assets_dir = Path(args.assets_dir)
+    assets_dir = Path(args.assets_dir).resolve()
     audio_dir = assets_dir / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
     edge_cmd = find_edge_tts_cmd()
@@ -268,14 +280,14 @@ def main() -> int:
         shutil.copy2(TPL_DIR / fn, stage_dir / fn)
 
     bundle_assets = {
-        "qr_local": Path(manifest["qr_subscribe"]).as_uri() if manifest.get("qr_subscribe") else "",
-        "radar_site_local": Path(manifest["radar_site"]).as_uri() if manifest.get("radar_site") else "",
+        "qr_local": file_uri(manifest.get("qr_subscribe")),
+        "radar_site_local": file_uri(manifest.get("radar_site")),
         "portraits": {
-            k: {**v, "url_local": Path(v["path"]).as_uri() if v.get("path") else ""}
+            k: {**v, "url_local": file_uri(v.get("path"))}
             for k, v in manifest.get("portraits", {}).items()
         },
         "scenes": {
-            k: {**v, "url_local": Path(v["path"]).as_uri() if v.get("path") else ""}
+            k: {**v, "url_local": file_uri(v.get("path"))}
             for k, v in manifest.get("scenes", {}).items()
         },
     }
@@ -322,7 +334,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1920, "height": 1080})
-        page.goto((stage_dir / "broadcast.html").as_uri())
+        page.goto((stage_dir / "broadcast.html").resolve().as_uri())
         page.wait_for_function("window.__ready === true", timeout=20000)
 
         for idx, (sample_t, dur) in enumerate(segments):
@@ -368,7 +380,7 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1920, "height": 1080})
-        page.goto((stage_dir / "broadcast.html").as_uri())
+        page.goto((stage_dir / "broadcast.html").resolve().as_uri())
         page.wait_for_function("window.__ready === true", timeout=20000)
         for sc in timeline_scenes:
             mid = min(sc["end"] - 0.1, sc["start"] + 1.0)

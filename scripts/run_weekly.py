@@ -44,7 +44,10 @@ def main() -> int:
     if not isinstance(candidates, list) or len(candidates) != 3:
         ap.error("Friday preview must contain exactly three candidates")
     compact_d = args.date.replace("-", "")
-    proj = Path(args.project_dir) if args.project_dir else (ROOT / "output" / f"{compact_d}_神經前沿週報")
+    # Workflow passes a relative --project-dir (output/review-draft).
+    # Resolve once here so every downstream manifest/stage/concat path is
+    # absolute; Path.as_uri() raises ValueError on relative paths.
+    proj = Path(args.project_dir).resolve() if args.project_dir else (ROOT / "output" / f"{compact_d}_神經前沿週報")
     d01 = proj / "01_查核與腳本"
     d02 = proj / "02_素材"
     d03 = proj / "03_成片"
