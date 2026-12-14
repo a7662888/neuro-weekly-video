@@ -6,12 +6,11 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
-FORBIDDEN_CAUSAL = ("證明導致", "根治", "完全預防", "百分之百治癒")
-FORBIDDEN_AD_WORDS = ("神藥", "保證有效", "最強突破", "唯一救星", "奇蹟療法")
-# Common brand names that must not appear in public YouTube titles/thumbnails without institutional legal review
-BRAND_NAMES = ("leqembi", "kisunla", "aduhelm")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from plan_validation import BRAND_NAMES, FORBIDDEN_AD_WORDS, FORBIDDEN_CAUSAL  # noqa: E402
 
 
 def build_source_corpus(reg: dict) -> tuple[set[str], str]:
@@ -97,6 +96,10 @@ def main() -> int:
 
     Path(args.out).write_text("\n".join(report) + "\n", encoding="utf-8")
     print(json.dumps({"issues": len(issues), "warnings": len(warnings), "verified_stats": verified_stats}))
+    for issue in issues:
+        print(f"ISSUE {issue}", file=sys.stderr)
+    for warning in warnings:
+        print(f"WARNING {warning}", file=sys.stderr)
     if args.strict and issues:
         return 1
     return 0

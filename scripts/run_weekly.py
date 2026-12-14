@@ -13,6 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+from plan_validation import normalize_plan  # noqa: E402
 TAIPEI = timezone(timedelta(hours=8))
 
 
@@ -60,6 +62,24 @@ def main() -> int:
     yt_doc = d03 / "YouTube上傳資料.md"
     for f in ("EVIDENCE_REGISTRY.json", "episode_plan.json", "narration.json", "shorts_candidates.json"):
         shutil.copy2(preview / f, d01 / f)
+
+    # Repair deterministic source_id alias errors in the immutable Friday
+    # preview artifact (e.g. PM_<pmid> written for a RADAR_<pmid> article)
+    # before the strict fact audit. Unknown ids with no alias still block.
+    _reg = json.loads(reg.read_text(encoding="utf-8"))
+    _plan = json.loads(plan.read_text(encoding="utf-8"))
+    _changes = normalize_plan(_plan, _reg)
+    if _changes:
+        for _c in _changes:
+            print(f"[plan-normalize] {_c}")
+        plan.write_text(json.dumps(_plan, ensure_ascii=False, indent=2), encoding="utf-8")
+        _by_scene = {sc.get("id"): sc.get("source_ids", []) for sc in _plan.get("scenes", [])}
+        _narr_path = d01 / "narration.json"
+        _narr = json.loads(_narr_path.read_text(encoding="utf-8"))
+        for _ln in _narr:
+            if _ln.get("scene_id") in _by_scene:
+                _ln["source_ids"] = _by_scene[_ln["scene_id"]]
+        _narr_path.write_text(json.dumps(_narr, ensure_ascii=False, indent=2), encoding="utf-8")
 
     long_url = args.long_url.strip()
     if args.mode in ("full", "long_only"):

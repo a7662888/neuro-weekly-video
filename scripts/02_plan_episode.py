@@ -8,10 +8,13 @@ import json
 import os
 import re
 import ssl
+import sys
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from plan_validation import normalize_plan, validate_plan  # noqa: E402
 
 
 def get_env_or_win_user(name: str) -> str:
@@ -142,7 +145,7 @@ SYSTEM_PROMPT = """你是台灣醫學大學神經科學教授頻道《神經前�
 2. 全文使用「台灣繁體中文」，專有名詞可在首次出現時附英文，禁止出現簡體字。
 3. 觀察性研究禁止使用「證明導致」「根治」「完全預防」，一律用「相關」「風險較低／較高」「觀察到」。
 4. 標題與封面文案不得出現處方藥商品名（如 Leqembi、Kisunla）或「神藥」「保證有效」「最強突破」等醫療廣告招徠字眼。
-5. 每個 scene 必須註明 `source_ids`（對應 EVIDENCE_REGISTRY 裡的 source_id），且 `source_spotlight` 必須從該筆文獻摘要或新聞內文挑選一段真實存在的英文或中文短句作為 `highlight_quote`（3–8 個字/詞），以便程式在 PDF 或網頁截圖上精準畫出黃色螢光筆與紅框。
+5. 每個 scene 必須註明 `source_ids`（對應 EVIDENCE_REGISTRY 裡的 source_id，必須原樣複製：radar_articles 是 `RADAR_<PMID>`、pubmed_papers 是 `PM_<PMID>`，兩種前綴不可互換或自行改寫），且 `source_spotlight` 必須從該筆文獻摘要或新聞內文挑選一段真實存在的英文或中文短句作為 `highlight_quote`（3–8 個字/詞），以便程式在 PDF 或網頁截圖上精準畫出黃色螢光筆與紅框。
 6. 第五章 `ch5` 結尾必須介紹「神經前沿每日文獻雷達」（https://a7662888.github.io/neurology-literature-alert/）並引導觀眾掃描畫面 QR code 訂閱「每日日報」或「每週週報」電子報。
 7. 版型與長度要求：
    - 總字數務必達 **2,100–2,700 繁體中文字**（約 12–16 個 scenes，確保 Edge-TTS `+8%` 成片落在 8–12 分鐘）。
@@ -247,6 +250,13 @@ def main() -> int:
         raise SystemExit("Neither ANTHROPIC_API_KEY nor GEMINI_API_KEY is available.")
 
     plan["_generator"] = backend_used
+    # Deterministic repair (PM_/RADAR_ prefix swaps, empty source_ids) then
+    # fail at preview time instead of Saturday render time.
+    for change in normalize_plan(plan, reg):
+        print(f"[plan-normalize] {change}", file=sys.stderr)
+    issues = validate_plan(plan, reg)
+    if issues:
+        raise SystemExit("Episode plan failed preview-time fact validation:\n" + "\n".join(issues))
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
